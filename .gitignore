@@ -1,0 +1,24 @@
+# Environment files with credentials
+.env
+tecamachalco.env
+
+# Data files
+data/*.json
+data/*.db
+
+# Downloaded files
+downloads/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
