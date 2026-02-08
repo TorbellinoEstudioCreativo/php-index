@@ -1,8 +1,8 @@
 /**
- * PAC Invoice Recovery - Frontend JavaScript
+ * PAC Invoice Recovery - Frontend Application
+ * Version 2.0 - Premium UI
  */
 
-// API Base URL
 const API_BASE = '../api';
 
 // State
@@ -10,60 +10,160 @@ let currentResult = null;
 let searchMethod = 'uuid';
 let documentType = 1;
 
-// DOM Elements
+// DOM Ready
 document.addEventListener('DOMContentLoaded', () => {
     initializeApp();
 });
 
 function initializeApp() {
-    // Initialize toggle buttons
-    initSearchMethodToggle();
-    initDocumentTypeToggle();
+    // Navigation
+    initNavigation();
 
-    // Initialize form
-    document.getElementById('searchForm').addEventListener('submit', handleSearch);
+    // Search Methods (UUID vs Data)
+    initSearchMethodTabs();
 
-    // Initialize history
-    loadHistory();
+    // Document Type Logic (Radio buttons)
+    initDocumentTypeInputs();
 
-    // Initialize date filters
+    // Form Submission
+    const form = document.getElementById('searchForm');
+    if (form) form.addEventListener('submit', handleSearch);
+
+    // Initial Data Load
+    loadStats();
+
+    // Mobile Menu
+    initMobileMenu();
+
+    // Date inputs default
     const today = new Date().toISOString().split('T')[0];
-    document.getElementById('filterDateFrom').value = today;
-    document.getElementById('filterDateTo').value = today;
+    const dateFrom = document.getElementById('filterDateFrom');
+    const dateTo = document.getElementById('filterDateTo');
+    if (dateFrom) dateFrom.value = today;
+    if (dateTo) dateTo.value = today;
 }
 
-// Toggle search method (UUID vs Data)
-function initSearchMethodToggle() {
-    const buttons = document.querySelectorAll('[data-method]');
-    buttons.forEach(btn => {
-        btn.addEventListener('click', () => {
-            buttons.forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            searchMethod = btn.dataset.method;
+// Navigation Logic (SPA behavior)
+function initNavigation() {
+    const navItems = document.querySelectorAll('.nav-item');
 
-            // Show/hide appropriate fields
-            document.getElementById('uuidFields').classList.toggle('active', searchMethod === 'uuid');
-            document.getElementById('dataFields').classList.toggle('active', searchMethod === 'data');
+    navItems.forEach(item => {
+        item.addEventListener('click', (e) => {
+            e.preventDefault();
+
+            // Update active state in nav
+            navItems.forEach(nav => nav.classList.remove('active'));
+            item.classList.add('active');
+
+            // Show target section
+            const targetId = item.dataset.target;
+            document.querySelectorAll('.app-section').forEach(section => {
+                section.classList.remove('active');
+            });
+
+            const targetSection = document.getElementById(targetId);
+            if (targetSection) {
+                targetSection.classList.add('active');
+            }
+
+            // Specific actions when entering sections
+            if (targetId === 'history-section') {
+                loadHistory(); // Reload history when entering tab
+            }
         });
     });
 }
 
-// Toggle document type
-function initDocumentTypeToggle() {
-    const buttons = document.querySelectorAll('[data-type]');
-    buttons.forEach(btn => {
-        btn.addEventListener('click', () => {
-            buttons.forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            documentType = parseInt(btn.dataset.type);
+// Mobile Menu Toggle
+function initMobileMenu() {
+    const toggle = document.querySelector('.menu-toggle');
+    const sidebar = document.querySelector('.sidebar');
+
+    if (toggle && sidebar) {
+        toggle.addEventListener('click', () => {
+            sidebar.style.display = sidebar.style.display === 'flex' ? 'none' : 'flex';
+            sidebar.style.position = 'fixed';
+            sidebar.style.top = '0';
+            sidebar.style.left = '0';
+            sidebar.style.height = '100%';
+            sidebar.style.zIndex = '1000';
+            sidebar.style.width = '80%';
+        });
+    }
+}
+
+// Search Method Tabs
+function initSearchMethodTabs() {
+    const tabs = document.querySelectorAll('.tab-btn');
+
+    tabs.forEach(tab => {
+        tab.addEventListener('click', (e) => {
+            e.preventDefault(); // Prevent form submit if inside form
+
+            tabs.forEach(t => t.classList.remove('active'));
+            tab.classList.add('active');
+
+            searchMethod = tab.dataset.method;
+
+            // Show appropriate fields
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.remove('active');
+            });
+
+            const targetContent = document.getElementById(searchMethod === 'uuid' ? 'uuidFields' : 'dataFields');
+            if (targetContent) {
+                targetContent.classList.add('active');
+            }
         });
     });
 }
 
-// Handle search form submission
+// Document Type Inputs (Radio buttons)
+function initDocumentTypeInputs() {
+    const radios = document.querySelectorAll('input[name="docType"]');
+    radios.forEach(radio => {
+        radio.addEventListener('change', (e) => {
+            documentType = parseInt(e.target.value);
+        });
+    });
+}
+
+// Stats Loading
+async function loadStats() {
+    try {
+        const response = await fetch(`${API_BASE}/history.php?stats=1`);
+        const result = await response.json();
+
+        if (result.success && result.data) {
+            animateValue('statTotal', 0, result.data.total, 1000);
+            animateValue('statToday', 0, result.data.today, 1000);
+            animateValue('statWeek', 0, result.data.this_week, 1000);
+        }
+    } catch (error) {
+        console.error('Failed to load stats', error);
+    }
+}
+
+// Number animation
+function animateValue(id, start, end, duration) {
+    const obj = document.getElementById(id);
+    if (!obj) return;
+
+    let startTimestamp = null;
+    const step = (timestamp) => {
+        if (!startTimestamp) startTimestamp = timestamp;
+        const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+        obj.innerHTML = Math.floor(progress * (end - start) + start);
+        if (progress < 1) {
+            window.requestAnimationFrame(step);
+        }
+    };
+    window.requestAnimationFrame(step);
+}
+
+// Search Handler
 async function handleSearch(e) {
     e.preventDefault();
-
     showLoading(true);
 
     try {
@@ -72,11 +172,11 @@ async function handleSearch(e) {
             type: documentType
         };
 
+        // Validation & Data collection
         if (searchMethod === 'uuid') {
-            payload.uuid = document.getElementById('uuid').value.trim();
-            if (!payload.uuid) {
-                throw new Error('UUID es requerido');
-            }
+            const uuidVal = document.getElementById('uuid').value.trim();
+            if (!uuidVal) throw new Error('Por favor ingresa un UUID válido.');
+            payload.uuid = uuidVal;
         } else {
             payload.rfc = document.getElementById('rfc').value.trim();
             payload.name = document.getElementById('name').value.trim();
@@ -85,17 +185,14 @@ async function handleSearch(e) {
             payload.total = document.getElementById('total').value.trim();
             payload.date = document.getElementById('date').value;
 
-            // Check at least one field is filled
-            if (!Object.values(payload).some(v => v && v !== searchMethod && v !== documentType)) {
-                throw new Error('Al menos un campo de búsqueda es requerido');
-            }
+            const hasData = Object.values(payload).some(val => val && val !== searchMethod && val !== documentType);
+            if (!hasData) throw new Error('Ingresa al menos un dato para buscar.');
         }
 
+        // API Call
         const response = await fetch(`${API_BASE}/search.php`, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
 
@@ -103,287 +200,210 @@ async function handleSearch(e) {
 
         if (result.success) {
             currentResult = result.data;
-            showResult(result.data);
-            showAlert('Documento encontrado', 'success');
+            renderResult(result.data);
+            showToast('Documento encontrado exitosamente', 'success');
+            loadStats(); // Update stats
         } else {
-            throw new Error(result.error || 'Documento no encontrado');
+            throw new Error(result.error || 'No se encontró el documento.');
         }
 
     } catch (error) {
-        showAlert(error.message, 'error');
-        hideResult();
+        showToast(error.message, 'error');
+        document.getElementById('resultContainer').classList.add('hidden');
     } finally {
         showLoading(false);
     }
 }
 
-// Show search result
-function showResult(data) {
+// Render Search Result
+function renderResult(data) {
     const container = document.getElementById('resultContainer');
     const typeName = getTypeName(data.type);
-    const typeBadgeClass = getTypeBadgeClass(data.type);
 
     container.innerHTML = `
-        <div class="result-card">
+        <div class="result-card-item">
             <div class="result-header">
-                <div>
-                    <span class="badge ${typeBadgeClass}">${typeName}</span>
-                    <h4 class="result-title" style="margin-top: 8px;">UUID: ${data.uuid || 'N/A'}</h4>
+                <div class="result-title">
+                    <h3>${data.uuid || 'Documento sin UUID'}</h3>
+                    <span class="badge ${getTypeBadgeClass(data.type)}">${typeName}</span>
                 </div>
-                <div class="download-icons">
+                <div class="result-actions">
                     ${data.pdf_url ? `
-                        <button class="download-btn pdf" onclick="downloadFile('pdf')" title="Descargar PDF">
-                            📄
+                        <button class="btn btn-secondary btn-sm" onclick="downloadFile('pdf')">
+                            <i class="ri-file-pdf-line"></i> PDF
                         </button>
                     ` : ''}
                     ${data.xml_url ? `
-                        <button class="download-btn xml" onclick="downloadFile('xml')" title="Descargar XML">
-                            📋
-                        </button>
-                    ` : ''}
-                    ${data.pdf_url && data.xml_url ? `
-                        <button class="download-btn zip" onclick="downloadFile('zip')" title="Descargar ZIP">
-                            📦
+                        <button class="btn btn-secondary btn-sm" onclick="downloadFile('xml')">
+                            <i class="ri-file-code-line"></i> XML
                         </button>
                     ` : ''}
                 </div>
             </div>
-            <div class="result-meta">
-                <span><strong>PDF:</strong> ${data.pdf_url ? '✅ Disponible' : '❌ No disponible'}</span>
-                <span><strong>XML:</strong> ${data.xml_url ? '✅ Disponible' : '❌ No disponible'}</span>
-                <span><strong>Fecha:</strong> ${data.timestamp || new Date().toLocaleString()}</span>
+            
+            <div class="grid-3">
+                <div class="stat-info">
+                    <span class="stat-label">Fecha Timbrado</span>
+                    <span class="text-primary">${data.timestamp ? formatDate(data.timestamp) : 'N/A'}</span>
+                </div>
+                <div class="stat-info">
+                    <span class="stat-label">Estado PDF</span>
+                    <span class="${data.pdf_url ? 'text-success' : 'text-muted'}">
+                        <i class="${data.pdf_url ? 'ri-checkbox-circle-line' : 'ri-close-circle-line'}"></i>
+                        ${data.pdf_url ? 'Disponible' : 'No disponible'}
+                    </span>
+                </div>
+                <div class="stat-info">
+                    <span class="stat-label">Estado XML</span>
+                    <span class="${data.xml_url ? 'text-success' : 'text-muted'}">
+                        <i class="${data.xml_url ? 'ri-checkbox-circle-line' : 'ri-close-circle-line'}"></i>
+                        ${data.xml_url ? 'Disponible' : 'No disponible'}
+                    </span>
+                </div>
             </div>
+            
+            ${data.pdf_url && data.xml_url ? `
+                <div style="margin-top: 1.5rem; text-align: center;">
+                    <button class="btn btn-primary btn-block" onclick="downloadFile('zip')">
+                        <i class="ri-folder-zip-line"></i> Descargar Todo (ZIP)
+                    </button>
+                </div>
+            ` : ''}
         </div>
     `;
 
-    container.style.display = 'block';
+    container.classList.remove('hidden');
 }
 
-// Hide result
-function hideResult() {
-    document.getElementById('resultContainer').style.display = 'none';
-    currentResult = null;
-}
-
-// Download file
+// Download Trigger
 function downloadFile(format) {
     if (!currentResult) return;
 
     const params = new URLSearchParams({
         format: format,
-        uuid: currentResult.uuid || 'document',
+        uuid: currentResult.uuid || 'doc',
         type: currentResult.type || 1,
         save_history: 1
     });
 
-    if (currentResult.pdf_url) {
-        params.append('pdf_url', currentResult.pdf_url);
-    }
-    if (currentResult.xml_url) {
-        params.append('xml_url', currentResult.xml_url);
-    }
+    if (currentResult.pdf_url) params.append('pdf_url', currentResult.pdf_url);
+    if (currentResult.xml_url) params.append('xml_url', currentResult.xml_url);
 
-    // Also add RFC and name if available
-    const rfcField = document.getElementById('rfc');
-    const nameField = document.getElementById('name');
-    if (rfcField && rfcField.value) {
-        params.append('rfc', rfcField.value);
-    }
-    if (nameField && nameField.value) {
-        params.append('name', nameField.value);
-    }
+    // Add extra metadata if available
+    const rfc = document.getElementById('rfc');
+    if (rfc && rfc.value) params.append('rfc', rfc.value);
 
-    // Open download in new window/tab
     window.open(`${API_BASE}/download.php?${params.toString()}`, '_blank');
 
-    // Reload history after a short delay
-    setTimeout(loadHistory, 1000);
+    // Refresh history after delay
+    setTimeout(loadHistory, 1500);
 }
 
-// Load download history
+// Load History
 async function loadHistory() {
-    try {
-        const response = await fetch(`${API_BASE}/history.php?stats=1`);
-        const statsResult = await response.json();
+    const table = document.getElementById('historyTable');
+    if (!table) return;
 
-        if (statsResult.success) {
-            updateStats(statsResult.data);
-        }
-
-        // Load recent history
-        const historyResponse = await fetch(`${API_BASE}/history.php`);
-        const historyResult = await historyResponse.json();
-
-        if (historyResult.success) {
-            renderHistoryTable(historyResult.data);
-        }
-
-    } catch (error) {
-        console.error('Error loading history:', error);
-    }
-}
-
-// Update stats display
-function updateStats(stats) {
-    document.getElementById('statTotal').textContent = stats.total || 0;
-    document.getElementById('statToday').textContent = stats.today || 0;
-    document.getElementById('statWeek').textContent = stats.this_week || 0;
-}
-
-// Render history table
-function renderHistoryTable(records) {
-    const container = document.getElementById('historyTable');
-
-    if (!records || records.length === 0) {
-        container.innerHTML = `
-            <div class="empty-state">
-                <div class="icon">📭</div>
-                <p>No hay descargas en el historial</p>
-            </div>
-        `;
-        return;
-    }
-
-    // Only show last 20 records
-    const recentRecords = records.slice(0, 20);
-
-    let html = `
-        <table class="history-table">
-            <thead>
-                <tr>
-                    <th>Fecha</th>
-                    <th>Tipo</th>
-                    <th>UUID / RFC</th>
-                    <th>Acciones</th>
-                </tr>
-            </thead>
-            <tbody>
-    `;
-
-    recentRecords.forEach(record => {
-        const typeBadgeClass = getTypeBadgeClass(record.type);
-        const typeName = record.type_name || getTypeName(record.type);
-        const identifier = record.uuid || record.rfc || 'N/A';
-
-        html += `
-            <tr>
-                <td>${formatDate(record.downloaded_at)}</td>
-                <td><span class="badge ${typeBadgeClass}">${typeName}</span></td>
-                <td title="${identifier}">${truncate(identifier, 20)}</td>
-                <td>
-                    <div class="download-icons">
-                        ${record.pdf_url ? `
-                            <a href="${API_BASE}/download.php?format=pdf&pdf_url=${encodeURIComponent(record.pdf_url)}&uuid=${encodeURIComponent(record.uuid || 'doc')}&save_history=0" 
-                               class="download-btn pdf" title="PDF" target="_blank">📄</a>
-                        ` : ''}
-                        ${record.xml_url ? `
-                            <a href="${API_BASE}/download.php?format=xml&xml_url=${encodeURIComponent(record.xml_url)}&uuid=${encodeURIComponent(record.uuid || 'doc')}&save_history=0" 
-                               class="download-btn xml" title="XML" target="_blank">📋</a>
-                        ` : ''}
-                    </div>
-                </td>
-            </tr>
-        `;
-    });
-
-    html += '</tbody></table>';
-    container.innerHTML = html;
-}
-
-// Filter history by date
-async function filterHistory() {
-    const dateFrom = document.getElementById('filterDateFrom').value;
-    const dateTo = document.getElementById('filterDateTo').value;
-
-    if (!dateFrom || !dateTo) {
-        showAlert('Selecciona ambas fechas', 'warning');
-        return;
-    }
+    table.innerHTML = '<tr><td colspan="4" style="text-align:center;">Cargando historial...</td></tr>';
 
     try {
-        const response = await fetch(`${API_BASE}/history.php?date_from=${dateFrom}&date_to=${dateTo}`);
+        const response = await fetch(`${API_BASE}/history.php`);
         const result = await response.json();
 
-        if (result.success) {
-            renderHistoryTable(result.data);
+        if (result.success && result.data.length > 0) {
+            let html = `
+                <thead>
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Tipo</th>
+                        <th>Identificador</th>
+                        <th>Acción</th>
+                    </tr>
+                </thead>
+                <tbody>
+            `;
 
-            if (result.count > 0) {
-                document.getElementById('batchDownloadBtn').style.display = 'inline-flex';
-            } else {
-                document.getElementById('batchDownloadBtn').style.display = 'none';
-            }
+            result.data.slice(0, 20).forEach(item => {
+                html += `
+                    <tr>
+                        <td>${formatDate(item.downloaded_at)}</td>
+                        <td><span class="badge ${getTypeBadgeClass(item.type)}">${getTypeName(item.type)}</span></td>
+                        <td style="font-family: monospace; font-size: 0.85rem;">
+                            ${item.uuid || item.rfc || 'Sin identificador'}
+                        </td>
+                        <td>
+                            <div style="display: flex; gap: 0.5rem;">
+                                ${item.pdf_url ? `<a href="${API_BASE}/download.php?format=pdf&pdf_url=${encodeURIComponent(item.pdf_url)}&save_history=0" target="_blank" class="btn-icon-sm" title="PDF">📄</a>` : ''}
+                                ${item.xml_url ? `<a href="${API_BASE}/download.php?format=xml&xml_url=${encodeURIComponent(item.xml_url)}&save_history=0" target="_blank" class="btn-icon-sm" title="XML">📋</a>` : ''}
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            html += '</tbody>';
+            table.innerHTML = html;
+        } else {
+            table.innerHTML = `
+                <tr>
+                    <td colspan="4" style="text-align:center; padding: 2rem;">
+                        <i class="ri-inbox-archive-line" style="font-size: 2rem; color: var(--text-muted);"></i>
+                        <p>No hay descargas registradas aún.</p>
+                    </td>
+                </tr>
+            `;
         }
-
-    } catch (error) {
-        showAlert('Error al filtrar historial', 'error');
+    } catch (e) {
+        table.innerHTML = '<tr><td colspan="4" style="text-align:center; color: var(--danger);">Error al cargar historial</td></tr>';
     }
 }
 
-// Batch download filtered records
-function batchDownload() {
-    const dateFrom = document.getElementById('filterDateFrom').value;
-    const dateTo = document.getElementById('filterDateTo').value;
+// Helpers
+function showToast(message, type = 'info') {
+    const container = document.getElementById('toastContainer');
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
 
-    if (!dateFrom || !dateTo) {
-        showAlert('Selecciona ambas fechas primero', 'warning');
-        return;
-    }
+    const icon = type === 'success' ? 'ri-checkbox-circle-line' :
+        type === 'error' ? 'ri-error-warning-line' : 'ri-information-line';
 
-    window.open(`${API_BASE}/batch-download.php?date_from=${dateFrom}&date_to=${dateTo}`, '_blank');
+    toast.innerHTML = `
+        <i class="${icon} toast-icon"></i>
+        <span>${message}</span>
+    `;
+
+    container.appendChild(toast);
+
+    // Remove after 4s
+    setTimeout(() => {
+        toast.classList.add('slide-out');
+        setTimeout(() => toast.remove(), 300);
+    }, 4000);
 }
 
-// Utility functions
+function showLoading(show) {
+    const overlay = document.getElementById('loadingOverlay');
+    if (overlay) {
+        if (show) overlay.classList.add('active');
+        else overlay.classList.remove('active');
+    }
+}
+
 function getTypeName(type) {
-    const types = {
-        1: 'Factura',
-        2: 'Nómina',
-        3: 'Retención'
-    };
-    return types[type] || 'Desconocido';
+    const types = { 1: 'Factura', 2: 'Nómina', 3: 'Retención' };
+    return types[type] || 'Doc';
 }
 
 function getTypeBadgeClass(type) {
-    const classes = {
-        1: 'badge-invoice',
-        2: 'badge-payroll',
-        3: 'badge-retention'
-    };
+    const classes = { 1: 'badge-invoice', 2: 'badge-payroll', 3: 'badge-retention' };
     return classes[type] || 'badge-invoice';
 }
 
 function formatDate(dateStr) {
-    if (!dateStr) return 'N/A';
+    if (!dateStr) return '';
     const date = new Date(dateStr);
-    return date.toLocaleDateString('es-MX', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
+    return date.toLocaleString('es-MX', {
+        month: 'short', day: 'numeric',
+        hour: '2-digit', minute: '2-digit'
     });
-}
-
-function truncate(str, length) {
-    if (!str) return '';
-    return str.length > length ? str.substring(0, length) + '...' : str;
-}
-
-function showLoading(show) {
-    document.getElementById('loadingOverlay').classList.toggle('active', show);
-}
-
-function showAlert(message, type = 'info') {
-    const container = document.getElementById('alertContainer');
-    const alertEl = document.createElement('div');
-    alertEl.className = `alert alert-${type} fade-in`;
-    alertEl.textContent = message;
-
-    container.innerHTML = '';
-    container.appendChild(alertEl);
-
-    // Auto-hide after 5 seconds
-    setTimeout(() => {
-        alertEl.style.opacity = '0';
-        setTimeout(() => alertEl.remove(), 300);
-    }, 5000);
 }
